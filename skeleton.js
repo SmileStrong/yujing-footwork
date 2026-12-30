@@ -53,7 +53,7 @@ function draw(){
  function joint(a,r=.044,col='#87ebff'){
   let [x,y,k]=P(a);c.beginPath();c.arc(x,y,k*r,0,7);c.fillStyle=col;c.shadowBlur=8;c.shadowColor='#00adff';c.fill();c.shadowBlur=0;c.strokeStyle='#e4fdff';c.lineWidth=1.2;c.stroke()
  }
- if(localVideo&&!pose){c.fillStyle='#ffa968';c.fillText('?????????',w/2,h/2);return}
+ if(localVideo&&cache.length&&!pose){c.fillStyle='#ffa968';c.fillText('当前帧未识别到球员',w/2,h/2);return}
  if(pose){
   let pt=i=>add(pos,pose[i])
   for(let [a,b] of [[11,12],[11,13],[13,15],[12,14],[14,16],[11,23],[12,24],[23,24],[23,25],[25,27],[24,26],[26,28],[27,31],[28,32]]){bone(pt(a),pt(b));joint(pt(a));joint(pt(b))}

@@ -37,11 +37,12 @@ function connect(){
  const timer=setTimeout(()=>{if(gen===generation&&!yt?.getCurrentTime)fail()},12000)
  function init(){
   if(gen!==generation)return
-  document.body.classList.add('sync')
+  document.body.classList.add('sync');if(innerWidth<=760)document.querySelector('.viewer').scrollIntoView({block:'start'})
   $('media').innerHTML='<div id="player"></div>'
+  let firstPlay=true
   yt=new YT.Player('player',{videoId:match.id,playerVars:{playsinline:1,start:Math.floor(baseTime),rel:0,autoplay:1,mute:1},events:{
-   onReady:()=>{if(gen!==generation)return;clearTimeout(timer);setTimeout(()=>{if(gen===generation&&yt?.getPlayerState()===-1)$('notice').textContent='视频尚未开始。请点播放，或退出同步后使用原片链接。'},8000);yt.mute();yt.seekTo(baseTime,true);yt.setPlaybackRate(+$('rate').value);yt.playVideo();$('notice').textContent='若未自动开始，请点视频播放。观察'+match.side+'端的'+match.who+'，按触球时刻同步。'},
-   onError:fail,onStateChange:e=>{if(gen!==generation)return;if(e.data===1){playing=true;paint()}else if(e.data===2||e.data===0){playing=false;paint()}}
+   onReady:()=>{if(gen!==generation)return;clearTimeout(timer);setTimeout(()=>{if(gen===generation&&yt?.getPlayerState()===-1)$('notice').textContent='若出现广告，请等正片开始。若仍未播放，请点播放器或使用原片链接。'},8000);yt.mute();yt.playVideo();$('notice').textContent='若未自动开始，请点视频播放。观察'+match.side+'端的'+match.who+'，按触球时刻同步。'},
+   onError:fail,onStateChange:e=>{if(gen!==generation)return;if(e.data===1){if(firstPlay){firstPlay=false;yt.setPlaybackRate(+$('rate').value);yt.seekTo(baseTime,true)}$('notice').textContent='按三拍时间联动 · 观察'+match.side+'端的'+match.who+'。视频由 BWF TV 提供。';playing=true;paint()}else if(e.data===2||e.data===0){playing=false;paint()}}
   }})
  }
  if(window.YT?.Player)init()
@@ -69,7 +70,7 @@ $('local').onclick=()=>{
  if($('local').textContent==='退出同步'){disconnect();return}
  modal('本地录像 · 单人骨骼',`<p>选择有权使用的同场视频，输入第一拍在文件中的秒数。若已裁到第一拍，保留 0。截取分析时长为 ${duration.toFixed(2)} 秒。视频留在设备上，首次需联网加载 MediaPipe。</p>
  <input id="file" type="file" accept="video/*"><label>起始秒数<input id="offset" type="number" min="0" step="0.01" value="0"></label>
- <p>点击预览中目标球员的腰部，再开始提取。近景、全身清晰时效果较好。</p><div style="position:relative"><video id="sample" muted playsinline></video><span id="pin" style="position:absolute;width:14px;height:14px;border:2px solid #59ffbf;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none" hidden></span></div><button id="extract" disabled>开始提取</button><p id="status"></p>`)
+ <p>点击预览中目标球员的腰部，再开始提取。近景、全身清晰时效果较好。</p><div style="position:relative"><video id="sample" muted playsinline></video><span id="pin" style="position:absolute;width:14px;height:14px;border:2px solid #59ffbf;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none" hidden></span></div><button id="extract" disabled>开始提取</button> <button id="attach">仅同步录像</button><p id="status"></p>`)
  const v=$('sample'),input=$('offset'),status=$('status'),btn=$('extract')
  let url,marked=false
  const reset=()=>{marked=false;$('pin').hidden=true;btn.disabled=true;if(v.readyState>=1)v.currentTime=Math.min(v.duration,Math.max(0,+input.value))}
@@ -78,10 +79,19 @@ $('local').onclick=()=>{
  v.onerror=()=>status.textContent='无法读取，请使用当前浏览器支持的 MP4。'
  v.onclick=e=>{if(!v.videoWidth)return;anchor=[e.offsetX/v.clientWidth,e.offsetY/v.clientHeight];marked=true;btn.disabled=false;$('pin').hidden=false;$('pin').style.left=anchor[0]*100+'%';$('pin').style.top=anchor[1]*100+'%'}
  $('dialog').onclose=()=>{if(url&&v!==localVideo)URL.revokeObjectURL(url);$('dialog').onclose=null}
+ $('attach').onclick=()=>{
+  const offset=+input.value
+  if(!v.videoWidth||offset<0||offset+duration>v.duration){status.textContent='请选择视频并检查起点，确保剩余视频足够长。';return}
+  clearVideo();baseTime=offset;localVideo=v;v.onclick=null;v.currentTime=offset;v.playbackRate=+$('rate').value
+  $('media').replaceChildren(v);$('dialog').close();$('local').textContent='退出同步'
+  $('notice').textContent='本地视频与教学骨骼同步。第一拍应与所选起始时间一致。'
+  document.body.classList.add('sync');if(innerWidth<=760)document.querySelector('.viewer').scrollIntoView({block:'start'})
+  progress=0;playing=true;toggleVideo();paint()
+ }
  btn.onclick=async()=>{
   const offset=+input.value
   if(!marked||offset<0||offset+duration>v.duration){status.textContent='请检查起点，确保剩余视频足够长。';return}
-  btn.disabled=true;input.disabled=true;$('file').disabled=true;v.style.pointerEvents='none'
+  $('attach').disabled=true;btn.disabled=true;input.disabled=true;$('file').disabled=true;v.style.pointerEvents='none'
   try{
    status.textContent='加载姿态模型…'
    if(!model){
@@ -109,9 +119,9 @@ $('local').onclick=()=>{
    clearVideo();baseTime=offset;localVideo=v;cache=frames;v.controls=false;v.onclick=null;v.currentTime=offset;v.playbackRate=+$('rate').value
    $('media').replaceChildren(v);$('dialog').close();$('local').textContent='退出同步'
    $('notice').textContent='识别到 '+found+' / '+(total+1)+' 帧。橙色提示表示缺失帧。场上位移仍为示意，模型可能误认球员。'
-   document.body.classList.add('sync');progress=0;playing=true;toggleVideo();paint()
+   document.body.classList.add('sync');if(innerWidth<=760)document.querySelector('.viewer').scrollIntoView({block:'start'});progress=0;playing=true;toggleVideo();paint()
   }catch(e){status.textContent='模型加载或视频解码失败。请检查网络或更换录像。'}
-  finally{btn.disabled=false;input.disabled=false;if($('file'))$('file').disabled=false;v.style.pointerEvents='auto'}
+  finally{if($('attach'))$('attach').disabled=false;btn.disabled=false;input.disabled=false;if($('file'))$('file').disabled=false;v.style.pointerEvents='auto'}
  }
 }
 if(matches[location.hash.slice(1)]&&/^#[1-9][1-9][01]$/.test(location.hash)){start=+location.hash[1];end=+location.hash[2];late=location.hash[3]==='1'}
